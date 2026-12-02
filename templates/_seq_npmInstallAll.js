@@ -12,23 +12,37 @@ const cwd = process.cwd();
 
 function runInstall(name, done) {
    const workDirectory = path.join(cwd, name);
-   const commands = [`cd ${workDirectory}`, "npm install --force"];
-   const checkScript = require(path.join(workDirectory, "package.json")).scripts
-      .submoduleNPMInstall ?? null;
+   const commands = [
+      `cd ${workDirectory}`,
+      "npm install --force --ignore-scripts --no-fund --no-audit",
+      // run only this project's own scripts, never its dependencies'
+      "npm run --if-present postinstall",
+      "npm run --if-present prepare",
+   ];
+   const checkScript =
+      require(path.join(workDirectory, "package.json")).scripts
+         .submoduleNPMInstall ?? null;
 
    if (checkScript) commands.push("npm run submoduleNPMInstall");
 
-   /* const install = */ exec(commands.join(" && "), function (error /*, stdout, stderr */) {
-      if (error) {
-         console.log(error.stack);
-         console.log("Error code: " + error.code);
-         console.log("Signal received: " + error.signal);
-         done(error);
-         return;
+   /* const install = */ exec(
+      commands.join(" && "),
+      {
+         // keep nested npm installs (submoduleNPMInstall) script free too
+         env: { ...process.env, npm_config_ignore_scripts: "true" },
+      },
+      function (error /*, stdout, stderr */) {
+         if (error) {
+            console.log(error.stack);
+            console.log("Error code: " + error.code);
+            console.log("Signal received: " + error.signal);
+            done(error);
+            return;
+         }
+         console.log(`... finished ${name} npm install`);
+         done();
       }
-      console.log(`... finished ${name} npm install`);
-      done();
-   });
+   );
 
    // install.on("exit", function (code) {
    //    console.log(`${command} :: exited with exit code[${code}]`);
